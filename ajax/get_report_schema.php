@@ -1,10 +1,8 @@
 <?php
 // Lista tabelas e colunas de um relatório Power BI
 
-include('../../../inc/includes.php');
-
 Session::checkLoginUser();
-Session::checkRight("powerbireports", READ);
+Session::checkRight("powerbireports", UPDATE);
 
 use GlpiPlugin\Powerbireports\Config;
 
@@ -15,19 +13,26 @@ $report_id = $_GET['report_id'] ?? null;
 
 if (empty($group_id) || empty($report_id)) {
     echo json_encode(['success' => false, 'error' => 'Missing required parameters: group_id and report_id']);
-    exit;
+    return;
+}
+
+$guid = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD';
+if (!is_string($group_id) || !is_string($report_id) || !preg_match($guid, $group_id) || !preg_match($guid, $report_id)) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'IDs inválidos']);
+    return;
 }
 
 $config = Config::getConfig();
 if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config['client_secret'])) {
     echo json_encode(['success' => false, 'error' => 'Power BI API credentials are not configured']);
-    exit;
+    return;
 }
 
 $access_token = Config::generateAccessToken();
 if (!$access_token) {
     echo json_encode(['success' => false, 'error' => 'Failed to generate access token. Check your API credentials.']);
-    exit;
+    return;
 }
 
 // 1) Obter datasetId do relatório
@@ -46,14 +51,14 @@ if ($reportHttp !== 200) {
     $error_data = json_decode($reportResponse, true);
     $msg = $error_data['error']['message'] ?? 'Unable to fetch report metadata';
     echo json_encode(['success' => false, 'error' => $msg]);
-    exit;
+    return;
 }
 
 $reportData = json_decode($reportResponse, true);
 $datasetId = $reportData['datasetId'] ?? null;
 if (empty($datasetId)) {
     echo json_encode(['success' => false, 'error' => 'datasetId not found for this report']);
-    exit;
+    return;
 }
 
 // 2) Listar tabelas e colunas do dataset
@@ -72,7 +77,7 @@ if ($tablesHttp !== 200) {
     $error_data = json_decode($tablesResponse, true);
     $msg = $error_data['error']['message'] ?? 'Unable to fetch dataset tables';
     echo json_encode(['success' => false, 'error' => $msg]);
-    exit;
+    return;
 }
 
 $tablesData = json_decode($tablesResponse, true);

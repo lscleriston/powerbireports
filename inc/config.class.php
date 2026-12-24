@@ -9,6 +9,14 @@ class Config
         $item = new ConfigItem();
         $iterator = $item->find([], 'id DESC');
         foreach ($iterator as $row) {
+            if (!empty($row['is_encrypted'])) {
+                $key = new \GLPIKey();
+                foreach (['client_secret', 'last_token'] as $field) {
+                    if (!empty($row[$field])) {
+                        $row[$field] = $key->decrypt($row[$field]);
+                    }
+                }
+            }
             return $row;
         }
         return [];
@@ -21,6 +29,14 @@ class Config
         foreach ($fields as $field) {
             $data[$field] = isset($input[$field]) ? $input[$field] : (isset($config[$field]) ? $config[$field] : null);
         }
+        $key = new \GLPIKey();
+        foreach (['client_secret', 'last_token'] as $field) {
+            if (!empty($data[$field])) {
+                $data[$field] = $key->encrypt($data[$field]);
+            }
+        }
+        $data['is_encrypted'] = 1;
+
         $item = new ConfigItem();
         if (isset($config['id'])) {
             return $item->update(['id' => $config['id']] + $data);

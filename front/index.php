@@ -2,24 +2,6 @@
 // Arquivo: front/index.php
 // Central de Relatórios Power BI
 
-if (!defined('GLPI_ROOT')) {
-    // Try GLPI root 3 levels up (common when GLPI is at /var/www/html/glpi)
-    $candidate3 = realpath(__DIR__ . '/../../..');
-    if ($candidate3 && file_exists($candidate3 . '/inc/includes.php')) {
-        define('GLPI_ROOT', $candidate3);
-    } else {
-        // Fallback: 4 levels up (older layouts)
-        $candidate4 = realpath(__DIR__ . '/../../../..');
-        if ($candidate4 && file_exists($candidate4 . '/inc/includes.php')) {
-            define('GLPI_ROOT', $candidate4);
-        }
-    }
-}
-if (!defined('GLPI_ROOT')) {
-    die('GLPI_ROOT not found');
-}
-include(GLPI_ROOT . '/inc/includes.php');
-
 // Verificar se o usuário está logado
 Session::checkLoginUser();
 
@@ -31,10 +13,10 @@ use GlpiPlugin\Powerbireports\ReportItem;
 
 $plugin = new Plugin();
 if (!$plugin->isActivated('powerbireports')) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 
-Html::header(__('Power BI Reports', 'powerbireports'), $_SERVER['PHP_SELF'], "plugins", "pluginpowerbireportsmenu");
+Html::header(__('Power BI Reports', 'powerbireports'), $_SERVER['PHP_SELF'], "tools", "pluginpowerbireportsmenu");
 
 // Obter configuração
 $config = [];
@@ -67,7 +49,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
     echo "<p><i class='fas fa-exclamation-triangle'></i> " . __('Power BI API credentials are not configured.', 'powerbireports') . "</p>";
     
     if (Session::haveRight("powerbireports", UPDATE)) {
-        echo "<p><a href='" . Plugin::getWebDir('powerbireports') . "/front/config.form.php' class='btn btn-primary'>";
+        echo "<p><a href='" . plugin_powerbireports_webdir() . "/front/config.form.php' class='btn btn-primary'>";
         echo __('Go to Configuration', 'powerbireports');
         echo "</a></p>";
     } else {
@@ -80,7 +62,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
     echo "<p><i class='fas fa-info-circle'></i> " . __('No reports registered yet.', 'powerbireports') . "</p>";
     
     if (Session::haveRight("powerbireports", UPDATE)) {
-        echo "<p><a href='" . Plugin::getWebDir('powerbireports') . "/front/config.form.php' class='btn btn-primary'>";
+        echo "<p><a href='" . plugin_powerbireports_webdir() . "/front/config.form.php' class='btn btn-primary'>";
         echo __('Add Reports', 'powerbireports');
         echo "</a></p>";
     } else {
@@ -103,7 +85,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
         // Verificar se tem ícone personalizado
         if (!empty($report['icon_path']) && file_exists(GLPI_ROOT . '/' . $report['icon_path'])) {
             $icon_filename = basename($report['icon_path']);
-            $icon_url = Plugin::getWebDir('powerbireports') . '/front/icon.php?file=' . urlencode($icon_filename);
+            $icon_url = plugin_powerbireports_webdir() . '/front/icon.php?file=' . urlencode($icon_filename);
             echo "<img src='" . htmlspecialchars($icon_url) . "' alt='" . htmlspecialchars($report['name']) . "' style='width: 64px; height: 64px; object-fit: contain;'>";
         } else {
             // Ícone padrão
@@ -142,7 +124,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
         
         // Botão para visualizar
         echo "<div style='text-align: center;'>";
-        echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/report.view.php?id=" . $report['id'] . "' class='btn btn-primary' style='width: 100%;'>";
+        echo "<a href='" . plugin_powerbireports_webdir() . "/front/report.view.php?id=" . $report['id'] . "' class='btn btn-primary' style='width: 100%;'>";
         echo "<i class='fas fa-eye'></i> " . __('View Report', 'powerbireports');
         echo "</a>";
         echo "</div>";
@@ -156,7 +138,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
     // Link para configuração (se tiver permissão)
     if (Session::haveRight("powerbireports", UPDATE)) {
         echo "<div style='margin-top: 30px;'>";
-        echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/config.form.php' class='btn btn-secondary'>";
+        echo "<a href='" . plugin_powerbireports_webdir() . "/front/config.form.php' class='btn btn-secondary'>";
         echo "<i class='fas fa-cog'></i> " . __('Manage Reports', 'powerbireports');
         echo "</a>";
         echo "</div>";
@@ -279,7 +261,7 @@ function getPowerBIReportLastUpdate($config, $report) {
     }
 
     // 3) Fallback: última execução de refresh do dataset (modo API)
-    $refresh_url = "https://api.powerbi.com/v1.0/myorg/groups/$group_id/datasets/$dataset_id/refreshes?$top=1";
+    $refresh_url = "https://api.powerbi.com/v1.0/myorg/groups/$group_id/datasets/$dataset_id/refreshes?\$top=1";
     $ch = curl_init($refresh_url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HTTPHEADER, [

@@ -1,11 +1,8 @@
 <?php
-include('../../../inc/includes.php');
-
 Session::checkLoginUser();
 
 if (!Session::haveRight('powerbireports', UPDATE)) {
-    Html::displayRightError();
-    exit;
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 use GlpiPlugin\Powerbireports\Config;
@@ -13,11 +10,11 @@ use GlpiPlugin\Powerbireports\ReportItem;
 
 $plugin = new Plugin();
 if (!$plugin->isActivated('powerbireports')) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 
 // URL correta para o formulário (no GLPI 11, PHP_SELF retorna /index.php)
-$form_url = Plugin::getWebDir('powerbireports') . '/front/config.form.php';
+$form_url = plugin_powerbireports_webdir() . '/front/config.form.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['update_config'])) {
@@ -26,7 +23,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'client_id' => $_POST['client_id'] ?? '',
             'client_secret' => $_POST['client_secret'] ?? ''
         ];
+        if ($configData['client_secret'] === '') {
+            unset($configData['client_secret']);
+        }
         try {
+            $configData['last_token'] = '';
+            $configData['token_expiry'] = '2000-01-01 00:00:00';
             if (Config::saveConfig($configData)) {
                 Session::addMessageAfterRedirect(__('Configuration saved successfully', 'powerbireports'), true, INFO);
             } else {
@@ -120,7 +122,7 @@ echo "</tr>";
 
 echo "<tr class='tab_bg_1'>";
 echo "<td>" . __('Client Secret', 'powerbireports') . "</td>";
-echo "<td><input type='password' name='client_secret' value='" . htmlspecialchars($config['client_secret'] ?? '') . "' size='50'></td>";
+echo "<td><input type='password' name='client_secret' value='' size='50' autocomplete='new-password' placeholder='" . (empty($config['client_secret']) ? '' : '********') . "'></td>";
 echo "</tr>";
 
 echo "<tr class='tab_bg_1'>";
@@ -134,7 +136,7 @@ echo "</form>";
 
 if (!empty($config['tenant_id']) && !empty($config['client_id']) && !empty($config['client_secret'])) {
     echo "<div class='spaced'>";
-    echo "<form method='post' action='" . Plugin::getWebDir('powerbireports') . "/front/test_token.php'>";
+    echo "<form method='post' action='" . plugin_powerbireports_webdir() . "/front/test_token.php'>";
     echo Html::hidden('_glpi_csrf_token', ['value' => Session::getNewCSRFToken()]);
     echo "<input type='submit' name='test_access' value='" . __('Test Access Token Generation', 'powerbireports') . "' class='btn btn-secondary'>";
     echo "</form>";
@@ -211,7 +213,7 @@ echo "</table>";
 echo "</form>";
 
 // Script para exibir campos de tabela/coluna e carregar schema no formulário de inclusão
-$schemaEndpoint = Plugin::getWebDir('powerbireports') . '/ajax/get_report_schema.php';
+$schemaEndpoint = plugin_powerbireports_webdir() . '/ajax/get_report_schema.php';
 $addFormScript = <<<JS
 <script>
 var addTableColumnsCache = {};
@@ -312,11 +314,11 @@ if (empty($reports)) {
         echo "<td>" . htmlspecialchars($report['description'] ?? '') . "</td>";
         echo "<td class='center'>";
 
-        echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/report.view.php?id=" . $report['id'] . "' class='btn btn-sm btn-primary' title='" . __('View', 'powerbireports') . "'>";
+        echo "<a href='" . plugin_powerbireports_webdir() . "/front/report.view.php?id=" . $report['id'] . "' class='btn btn-sm btn-primary' title='" . __('View', 'powerbireports') . "'>";
         echo "<i class='fas fa-eye'></i> " . __('View', 'powerbireports');
         echo "</a> ";
 
-        echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/report.form.php?id=" . $report['id'] . "' class='btn btn-sm btn-warning' title='" . __('Edit', 'powerbireports') . "'>";
+        echo "<a href='" . plugin_powerbireports_webdir() . "/front/report.form.php?id=" . $report['id'] . "' class='btn btn-sm btn-warning' title='" . __('Edit', 'powerbireports') . "'>";
         echo "<i class='fas fa-edit'></i> " . __('Edit', 'powerbireports');
         echo "</a> ";
 

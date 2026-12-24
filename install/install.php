@@ -1,64 +1,132 @@
 <?php
 
-
-// Define plugin rights constants if not already defined
-if (!defined('POWERBIREPORTS_READ')) {
-    define('POWERBIREPORTS_READ', 1);
-}
-
-
 /**
- * Executa a instalação do plugin.
- * NOTA: As tabelas devem ser criadas manualmente via MySQL antes de instalar o plugin.
- * O GLPI 11 não permite queries diretas em plugins.
+ * Cria e atualiza a estrutura do plugin. Pode ser executado várias vezes:
+ * tabelas e dados existentes são preservados.
  */
 function plugin_powerbireports_runInstall() {
     global $DB;
-    echo "[PowerBIReports] Iniciando instalação do plugin...<br>"; flush();
-    
+
+    $options = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+
     $tables = [
-        'glpi_plugin_powerbireports_configs',
-        'glpi_plugin_powerbireports_reports',
-        'glpi_plugin_powerbireports_reports_users',
-        'glpi_plugin_powerbireports_reports_groups',
-        'glpi_plugin_powerbireports_reports_profiles'
+        'glpi_plugin_powerbireports_configs' => "
+            `id` int unsigned NOT NULL AUTO_INCREMENT,
+            `tenant_id` varchar(255) DEFAULT NULL,
+            `client_id` varchar(255) DEFAULT NULL,
+            `client_secret` text,
+            `group_id` varchar(255) DEFAULT NULL,
+            `report_id` varchar(255) DEFAULT NULL,
+            `last_token` text,
+            `token_expiry` timestamp NULL DEFAULT NULL,
+            `last_embed_token` text,
+            `embed_token_expiry` timestamp NULL DEFAULT NULL,
+            `is_encrypted` tinyint NOT NULL DEFAULT '0',
+            PRIMARY KEY (`id`)",
+        'glpi_plugin_powerbireports_reports' => "
+            `id` int unsigned NOT NULL AUTO_INCREMENT,
+            `name` varchar(255) NOT NULL,
+            `group_id` varchar(255) NOT NULL,
+            `report_id` varchar(255) NOT NULL,
+            `description` text,
+            `icon_path` varchar(255) DEFAULT NULL,
+            `update_mode` varchar(30) NOT NULL DEFAULT 'api',
+            `update_table` varchar(255) DEFAULT NULL,
+            `update_column` varchar(255) DEFAULT NULL,
+            `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`)",
     ];
-    
-    $all_exist = true;
-    foreach ($tables as $table) {
-        if ($DB->tableExists($table)) {
-            echo "[PowerBIReports] Tabela $table já existe.<br>"; flush();
-        } else {
-            echo "[PowerBIReports][AVISO] Tabela $table não existe. Crie manualmente executando os arquivos SQL em install/mysql/.<br>"; flush();
-            $all_exist = false;
-        }
-    }
-    
-    if (!$all_exist) {
-        echo "[PowerBIReports][INFO] Execute os comandos SQL manualmente para criar as tabelas necessárias.<br>"; flush();
+    foreach (['users', 'groups', 'profiles'] as $type) {
+        $tables["glpi_plugin_powerbireports_reports_{$type}"] = "
+            `id` int unsigned NOT NULL AUTO_INCREMENT,
+            `plugin_powerbireports_reports_id` int unsigned NOT NULL,
+            `{$type}_id` int unsigned NOT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `unicity` (`plugin_powerbireports_reports_id`, `{$type}_id`),
+            KEY `{$type}_id` (`{$type}_id`)";
     }
 
-    echo "[PowerBIReports] Direitos de perfil serão gerenciados pela classe Profile.<br>"; flush();
-    echo "[PowerBIReports] Instalação concluída.<br>"; flush();
+    foreach ($tables as $table => $definition) {
+        if (!$DB->tableExists($table)) {
+            $DB->doQuery("CREATE TABLE `$table` ($definition) $options");
+        }
+    }
+
+    // Instalações anteriores: colunas que podem faltar
+    $reports = 'glpi_plugin_powerbireports_reports';
+    $columns = [
+        'icon_path'     => "varchar(255) DEFAULT NULL",
+        'update_mode'   => "varchar(30) NOT NULL DEFAULT 'api'",
+        'update_table'  => "varchar(255) DEFAULT NULL",
+        'update_column' => "varchar(255) DEFAULT NULL",
+    ];
+    foreach ($columns as $column => $type) {
+        if (!$DB->fieldExists($reports, $column, false)) {
+            $DB->doQuery("ALTER TABLE `$reports` ADD COLUMN `$column` $type");
+        }
+    }
+
+    plugin_powerbireports_encryptSecrets();
+    plugin_powerbireports_installRights();
+
     return true;
 }
 
-/**
- * Executa a desinstalação do plugin.
- */
-function plugin_powerbireports_runUninstall() {
+/** Cifra, com a chave do GLPI, credenciais gravadas em texto puro. */
+function plugin_powerbireports_encryptSecrets() {
     global $DB;
-    echo "[PowerBIReports] Executando desinstalação...<br>"; flush();
-    $tables = [
-        'glpi_plugin_powerbireports_configs',
-    ];
-    foreach ($tables as $table) {
-        if ($DB->tableExists($table)) {
-            echo "[PowerBIReports][INFO] A estrutura e os dados da tabela $table permanecem no banco de dados. Remova manualmente se necessário."; flush();
-        } else {
-            echo "[PowerBIReports] Tabela $table não existe.<br>"; flush();
+
+    $table = 'glpi_plugin_powerbireports_configs';
+    if (!$DB->fieldExists($table, 'is_encrypted', false)) {
+        $DB->doQuery("ALTER TABLE `$table` MODIFY `client_secret` text, ADD COLUMN `is_encrypted` tinyint NOT NULL DEFAULT '0'");
+    }
+
+    $key = new GLPIKey();
+    foreach ($DB->request(['FROM' => $table, 'WHERE' => ['is_encrypted' => 0]]) as $row) {
+        $data = ['is_encrypted' => 1];
+        foreach (['client_secret', 'last_token'] as $field) {
+            if (!empty($row[$field])) {
+                $data[$field] = $key->encrypt($row[$field]);
+            }
+        }
+        $DB->update($table, $data, ['id' => $row['id']]);
+    }
+}
+
+/** Registra o direito do plugin e libera para quem administra o GLPI (Super-Admin). */
+function plugin_powerbireports_installRights() {
+    global $DB;
+
+    if (countElementsInTable('glpi_profilerights', ['name' => 'powerbireports']) > 0) {
+        return; // mantém as permissões já configuradas
+    }
+
+    ProfileRight::addProfileRights(['powerbireports']);
+
+    $admins = $DB->request([
+        'SELECT' => ['profiles_id', 'rights'],
+        'FROM'   => 'glpi_profilerights',
+        'WHERE'  => ['name' => 'config'],
+    ]);
+    foreach ($admins as $admin) {
+        if ($admin['rights'] & UPDATE) {
+            $DB->update(
+                'glpi_profilerights',
+                ['rights' => READ | UPDATE],
+                ['name' => 'powerbireports', 'profiles_id' => $admin['profiles_id']]
+            );
+            if (($_SESSION['glpiactiveprofile']['id'] ?? null) == $admin['profiles_id']) {
+                $_SESSION['glpiactiveprofile']['powerbireports'] = READ | UPDATE;
+            }
         }
     }
-    echo "[PowerBIReports] Desinstalação concluída.<br>"; flush();
+}
+
+/**
+ * Desinstalação: tabelas, credenciais e permissões são preservadas de propósito,
+ * para que uma reinstalação ou atualização não perca a configuração.
+ */
+function plugin_powerbireports_runUninstall() {
     return true;
 }

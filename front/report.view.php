@@ -2,8 +2,6 @@
 // Arquivo: front/report.view.php
 // Visualização de relatório Power BI
 
-include('../../../inc/includes.php');
-
 // Verificar se o usuário está logado
 Session::checkLoginUser();
 
@@ -15,13 +13,13 @@ use GlpiPlugin\Powerbireports\ReportItem;
 
 $plugin = new Plugin();
 if (!$plugin->isActivated('powerbireports')) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 
 // Verificar se o ID do relatório foi passado
-$report_id = $_GET['id'] ?? null;
+$report_id = (int) ($_GET['id'] ?? 0);
 if (!$report_id) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 
 // Buscar o relatório
@@ -32,11 +30,15 @@ try {
         $report = $reportItem->fields;
     }
 } catch (\Throwable $e) {
-    Html::displayErrorAndDie(__('Error loading report', 'powerbireports'));
+    throw new \RuntimeException(__('Error loading report', 'powerbireports'));
 }
 
 if (!$report) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
+}
+
+if (!ReportItem::canUserViewReport(Session::getLoginUserID(), $report_id)) {
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 // Obter configuração (credenciais)
@@ -44,11 +46,11 @@ $config = [];
 try {
     $config = Config::getConfig();
 } catch (\Throwable $e) {
-    Html::displayErrorAndDie(__('Error loading configuration', 'powerbireports'));
+    throw new \RuntimeException(__('Error loading configuration', 'powerbireports'));
 }
 
 $page_title = $report['name'] . ' - Power BI Report';
-Html::header($page_title, Plugin::getWebDir('powerbireports') . '/front/index.php', "plugins", "pluginpowerbireportsmenu");
+Html::header($page_title, plugin_powerbireports_webdir() . '/front/index.php', "tools", "pluginpowerbireportsmenu");
 
 echo "<div class='center'>";
 
@@ -57,7 +59,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
     echo "<div class='alert alert-danger'>";
     echo __('Power BI API credentials are not configured. Please configure them first.', 'powerbireports');
     echo "</div>";
-    echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/config.form.php' class='btn btn-primary'>";
+    echo "<a href='" . plugin_powerbireports_webdir() . "/front/config.form.php' class='btn btn-primary'>";
     echo __('Go to Configuration', 'powerbireports');
     echo "</a>";
 } else {
@@ -74,7 +76,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
     echo "<script type='text/javascript'>
     (function() {
         // Obter o token de embed
-        fetch('" . Plugin::getWebDir('powerbireports') . "/ajax/get_embed_token.php?group_id=" . urlencode($report['group_id']) . "&report_id=" . urlencode($report['report_id']) . "')
+        fetch('" . plugin_powerbireports_webdir() . "/ajax/get_embed_token.php?id=" . $report_id . "')
         .then(response => {
             if (!response.ok) {
                 throw new Error('Failed to get embed token');
