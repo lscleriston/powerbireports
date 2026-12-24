@@ -5,8 +5,11 @@ use GlpiPlugin\Powerbireports\Profile;
 function plugin_init_powerbireports() {
     global $PLUGIN_HOOKS;
 
-    // Plugin compatível com CSRF
-    $PLUGIN_HOOKS['csrf_compliant']['powerbireports'] = true;
+    // Campos cifrados com a chave do GLPI (usados na troca de chave)
+    $PLUGIN_HOOKS['secured_fields']['powerbireports'] = [
+        'glpi_plugin_powerbireports_configs.client_secret',
+        'glpi_plugin_powerbireports_configs.last_token',
+    ];
 
     // Only load if the user has the right to use the plugin
     if (Session::haveRight('powerbireports', READ)) {
@@ -25,27 +28,32 @@ function plugin_init_powerbireports() {
     ]);
 }
 
+function plugin_powerbireports_webdir(): string {
+    global $CFG_GLPI;
+    return $CFG_GLPI['root_doc'] . '/plugins/powerbireports';
+}
+
 function plugin_version_powerbireports() {
     return [
         'name'           => __('Power BI Reports', 'powerbireports'),
-        'version'        => '2.2.0',
+        'version'        => '3.0.0',
         'author'         => 'Cleriston Lopes',
         'license'        => 'GPLv3+',
-        'homepage'       => 'https://exemplo.com',
-        'minGlpiVersion' => '10.0',
+        'homepage'       => 'https://github.com/lscleriston/powerbireports',
         'requirements'   => [
             'glpi' => [
-                'min' => '10.0',
+                'min' => '12.0.0',
+                'max' => '12.0.99',
             ]
         ]
     ];
 }
 
 function plugin_powerbireports_check_prerequisites() {
-    if (version_compare(GLPI_VERSION, '10.0', '>=')) {
+    if (version_compare(GLPI_VERSION, '12.0.0', '>=')) {
         return true;
     } else {
-        echo "GLPI version NOT compatible. Requires GLPI >= 10.0";
+        echo "GLPI version NOT compatible. Requires GLPI >= 12.0";
         return false;
     }
 }
