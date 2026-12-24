@@ -2,8 +2,6 @@
 // Arquivo: ajax/get_embed_token.php
 // Gera o embed token para um relatório específico
 
-include('../../../inc/includes.php');
-
 // Verificar se o usuário está logado
 Session::checkLoginUser();
 
@@ -11,20 +9,27 @@ Session::checkLoginUser();
 Session::checkRight("powerbireports", READ);
 
 use GlpiPlugin\Powerbireports\Config;
+use GlpiPlugin\Powerbireports\ReportItem;
 
 // Define o header para indicar que a resposta é JSON
 header('Content-Type: application/json');
 
-// Obter parâmetros do relatório
-$group_id = $_GET['group_id'] ?? null;
-$report_id = $_GET['report_id'] ?? null;
+// Recebe apenas o número do relatório do plugin; os IDs do Power BI vêm do cadastro
+$id     = (int) ($_GET['id'] ?? 0);
+$report = ReportItem::getReportById($id);
+if (!$report || !ReportItem::canUserViewReport(Session::getLoginUserID(), $id)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'Acesso negado']);
+    return;
+}
 
-if (empty($group_id) || empty($report_id)) {
-    echo json_encode([
-        'success' => false,
-        'error' => 'Missing required parameters: group_id and report_id'
-    ]);
-    exit;
+$guid      = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD';
+$group_id  = trim($report['group_id']);
+$report_id = trim($report['report_id']);
+if (!preg_match($guid, $group_id) || !preg_match($guid, $report_id)) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'Relatório com cadastro inválido']);
+    return;
 }
 
 // Obter configuração
@@ -35,7 +40,7 @@ if (empty($config['tenant_id']) || empty($config['client_id']) || empty($config[
         'success' => false,
         'error' => 'Power BI API credentials are not configured'
     ]);
-    exit;
+    return;
 }
 
 // Gerar Access Token (autenticação com Azure AD)
@@ -46,7 +51,7 @@ if (!$access_token) {
         'success' => false,
         'error' => 'Failed to generate access token. Check your API credentials.'
     ]);
-    exit;
+    return;
 }
 
 // Gerar Embed Token para o relatório específico
@@ -75,7 +80,7 @@ if ($http_code !== 200) {
         'success' => false,
         'error' => $error_message
     ]);
-    exit;
+    return;
 }
 
 $token_data = json_decode($response, true);
@@ -85,7 +90,7 @@ if (!isset($token_data['token'])) {
         'success' => false,
         'error' => 'Invalid response from Power BI API'
     ]);
-    exit;
+    return;
 }
 
 // Retornar os dados necessários para embed
