@@ -2,11 +2,6 @@
 // Arquivo: front/icon.php
 // Serve os ícones dos relatórios
 
-if (!defined('GLPI_ROOT')) {
-    define('GLPI_ROOT', realpath(__DIR__ . '/../../..'));
-}
-include(GLPI_ROOT . '/inc/includes.php');
-
 // Verificar se o usuário está logado
 Session::checkLoginUser();
 
@@ -45,6 +40,9 @@ if (!in_array($mime, $allowed_mimes)) {
 }
 
 // Enviar headers
+// Impede que um SVG execute script quando aberto diretamente
+header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox");
+header('X-Content-Type-Options: nosniff');
 header('Content-Type: ' . $mime);
 header('Content-Length: ' . filesize($filepath));
 header('Cache-Control: public, max-age=86400'); // Cache de 1 dia

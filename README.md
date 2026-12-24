@@ -14,110 +14,25 @@ Este plugin permite integrar relatórios do Power BI ao GLPI, funcionando como u
 - ✅ Permissões por relatório (segmentação por usuários e grupos)
 
 ## Requisitos
-- GLPI 11.x
-- PHP 8.1 ou superior
+- GLPI 11.0.x
+- PHP na versão exigida pelo GLPI 11
 - Acesso ao banco de dados MySQL/MariaDB
 - Extensão cURL do PHP habilitada
 - Extensão fileinfo do PHP habilitada (para upload de ícones)
 
 ## Instalação
 
-### Passo 1: Criar as tabelas no banco de dados
-
-**IMPORTANTE:** O GLPI 11 não permite a criação de tabelas via queries diretas em plugins. As tabelas devem ser criadas manualmente antes de instalar o plugin.
-
-Execute os comandos SQL abaixo no banco de dados do GLPI (geralmente `glpidb`):
-
-```bash
-mysql glpidb < /var/www/glpi/plugins/powerbireports/install/mysql/plugin_powerbireports_config.sql
-mysql glpidb < /var/www/glpi/plugins/powerbireports/install/mysql/plugin_powerbireports_reports.sql
-mysql glpidb < /var/www/glpi/plugins/powerbireports/install/mysql/plugin_powerbireports_permissions.sql
-mysql glpidb < /var/www/glpi/plugins/powerbireports/install/mysql/migration_add_update_fields.sql
-```
-
-Ou execute os scripts SQL diretamente:
-
-```sql
--- Tabela de configuração (credenciais do Power BI)
-CREATE TABLE IF NOT EXISTS `glpi_plugin_powerbireports_configs` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `tenant_id` varchar(255) DEFAULT NULL,
-  `client_id` varchar(255) DEFAULT NULL,
-  `client_secret` varchar(255) DEFAULT NULL,
-  `group_id` varchar(255) DEFAULT NULL,
-  `report_id` varchar(255) DEFAULT NULL,
-  `last_token` text DEFAULT NULL,
-  `token_expiry` datetime DEFAULT NULL,
-  `last_embed_token` text DEFAULT NULL,
-  `embed_token_expiry` datetime DEFAULT NULL,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Tabela de relatórios (múltiplos relatórios)
-CREATE TABLE IF NOT EXISTS `glpi_plugin_powerbireports_reports` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `name` varchar(255) NOT NULL,
-  `group_id` varchar(255) NOT NULL,
-  `report_id` varchar(255) NOT NULL,
-  `description` text DEFAULT NULL,
-  `icon_path` varchar(255) DEFAULT NULL,
-   `update_mode` varchar(30) NOT NULL DEFAULT 'api',
-   `update_table` varchar(255) DEFAULT NULL,
-   `update_column` varchar(255) DEFAULT NULL,
-   `dataset_id` varchar(255) DEFAULT NULL,
-  `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Tabela de permissões por usuário
-CREATE TABLE IF NOT EXISTS `glpi_plugin_powerbireports_reports_users` (
-   `id` int(11) NOT NULL AUTO_INCREMENT,
-   `plugin_powerbireports_reports_id` int(11) NOT NULL,
-   `users_id` int(11) NOT NULL,
-   PRIMARY KEY (`id`),
-   UNIQUE KEY `unique_report_user` (`plugin_powerbireports_reports_id`,`users_id`),
-   KEY `plugin_powerbireports_reports_id` (`plugin_powerbireports_reports_id`),
-   KEY `users_id` (`users_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Tabela de permissões por grupo
-CREATE TABLE IF NOT EXISTS `glpi_plugin_powerbireports_reports_groups` (
-   `id` int(11) NOT NULL AUTO_INCREMENT,
-   `plugin_powerbireports_reports_id` int(11) NOT NULL,
-   `groups_id` int(11) NOT NULL,
-   PRIMARY KEY (`id`),
-   UNIQUE KEY `unique_report_group` (`plugin_powerbireports_reports_id`,`groups_id`),
-   KEY `plugin_powerbireports_reports_id` (`plugin_powerbireports_reports_id`),
-   KEY `groups_id` (`groups_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Tabela de permissões por perfil
-CREATE TABLE IF NOT EXISTS `glpi_plugin_powerbireports_reports_profiles` (
-   `id` int(11) NOT NULL AUTO_INCREMENT,
-   `plugin_powerbireports_reports_id` int(11) NOT NULL,
-   `profiles_id` int(11) NOT NULL,
-   PRIMARY KEY (`id`),
-   UNIQUE KEY `unique_report_profile` (`plugin_powerbireports_reports_id`,`profiles_id`),
-   KEY `plugin_powerbireports_reports_id` (`plugin_powerbireports_reports_id`),
-   KEY `profiles_id` (`profiles_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-```
-
-### Passo 1.1: Criar diretório para ícones
+1. Extraia a pasta `powerbireports` em `glpi/plugins/`.
+2. Permita que o servidor web grave os ícones:
 
 ```bash
 mkdir -p /var/www/glpi/plugins/powerbireports/pics/icons
 chown www-data:www-data /var/www/glpi/plugins/powerbireports/pics/icons
-chmod 755 /var/www/glpi/plugins/powerbireports/pics/icons
 ```
 
-### Passo 2: Instalar o plugin no GLPI
+3. Em **Configuração > Plugins**, clique em **Instalar** e depois em **Ativar**.
 
-1. Acesse o GLPI como administrador.
-2. Vá em **Configuração > Plugins**.
-3. Localize o plugin **Power BI Reports** e clique em **Instalar**.
-4. Após a instalação, clique em **Ativar**.
+A instalação cria as tabelas, cifra o segredo com a chave do GLPI e libera o plugin para o perfil Super-Admin.
 
 ### Passo 3: Configurar as credenciais do Power BI
 
@@ -148,7 +63,7 @@ chmod 755 /var/www/glpi/plugins/powerbireports/pics/icons
    - Selecione **Usuários Autorizados**, **Grupos Autorizados** e/ou **Perfis Autorizados**.
 4. Clique em **Salvar**.
 
-> Regra de acesso: se nenhum usuário, grupo ou perfil for definido no relatório, ele fica visível para todos os usuários com direito READ do plugin.
+> Regra de acesso: um relatório sem usuário, grupo ou perfil vinculado não fica visível para ninguém, exceto para quem administra o GLPI (direito de atualizar a configuração, por padrão o Super-Admin).
 
 ## Ícones Personalizados
 
@@ -191,109 +106,16 @@ Cada relatório pode ter um ícone personalizado que será exibido na Central de
 
 ## Atualização de versões anteriores
 
-### Método recomendado (v1.1.0 → v2.1.0)
+**Não é preciso desinstalar.** Faça backup do banco e da pasta do plugin (fora de `plugins/`), substitua os arquivos e clique em **Instalar/Atualizar** e **Ativar** em **Configuração > Plugins**. Tabelas e dados são preservados.
 
-> **Não desinstale o plugin para atualizar.** A atualização deve ser feita “em cima” da versão atual para preservar configuração e vínculos.
+Depois de atualizar:
 
-1. **Agende janela de manutenção** (evite uso simultâneo durante a atualização).
-2. **Faça backup do banco e dos arquivos**:
-
-```bash
-mysqldump glpidb > /root/backup_glpidb_before_powerbireports_2_1_0.sql
-cp -a /var/www/glpi/plugins/powerbireports /var/www/glpi/plugins/powerbireports_bkp_2_1_0
-```
-
-3. **Atualize os arquivos do plugin** para a versão nova (Git ou cópia de release).
-
-4. **Execute as migrações SQL**:
-
-```bash
-mysql glpidb < /var/www/glpi/plugins/powerbireports/install/mysql/plugin_powerbireports_permissions.sql
-mysql glpidb < /var/www/glpi/plugins/powerbireports/install/mysql/migration_add_update_fields.sql
-```
-
-5. **Garanta o diretório de ícones**:
-
-```bash
-mkdir -p /var/www/glpi/plugins/powerbireports/pics/icons
-chown www-data:www-data /var/www/glpi/plugins/powerbireports/pics/icons
-chmod 755 /var/www/glpi/plugins/powerbireports/pics/icons
-```
-
-6. **No GLPI**, desative e ative o plugin novamente (ou recarregue o serviço web/caches da aplicação).
-
-7. **Valide o funcionamento**:
-   - Credenciais e geração de token
-   - Listagem e abertura de relatórios
-   - Edição de relatório
-   - Permissões por usuário e grupo
-
-### Migração manual (caso necessário)
-
-Se precisar aplicar migração manualmente, execute:
-
-```sql
-ALTER TABLE `glpi_plugin_powerbireports_reports`
-ADD COLUMN `icon_path` varchar(255) DEFAULT NULL AFTER `description`;
-
-ALTER TABLE `glpi_plugin_powerbireports_reports`
-ADD COLUMN `update_mode` varchar(30) NOT NULL DEFAULT 'api' AFTER `icon_path`,
-ADD COLUMN `update_table` varchar(255) DEFAULT NULL AFTER `update_mode`,
-ADD COLUMN `update_column` varchar(255) DEFAULT NULL AFTER `update_table`,
-ADD COLUMN `dataset_id` varchar(255) DEFAULT NULL AFTER `update_column`;
-
-CREATE TABLE IF NOT EXISTS `glpi_plugin_powerbireports_reports_users` (
-   `id` int(11) NOT NULL AUTO_INCREMENT,
-   `plugin_powerbireports_reports_id` int(11) NOT NULL,
-   `users_id` int(11) NOT NULL,
-   PRIMARY KEY (`id`),
-   UNIQUE KEY `unique_report_user` (`plugin_powerbireports_reports_id`,`users_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `glpi_plugin_powerbireports_reports_groups` (
-   `id` int(11) NOT NULL AUTO_INCREMENT,
-   `plugin_powerbireports_reports_id` int(11) NOT NULL,
-   `groups_id` int(11) NOT NULL,
-   PRIMARY KEY (`id`),
-   UNIQUE KEY `unique_report_group` (`plugin_powerbireports_reports_id`,`groups_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-```
-
-### Rollback (se necessário)
-
-Em caso de falha, restaure backup do banco e pasta do plugin:
-
-```bash
-mysql glpidb < /root/backup_glpidb_before_powerbireports_2_1_0.sql
-rm -rf /var/www/glpi/plugins/powerbireports
-mv /var/www/glpi/plugins/powerbireports_bkp_2_1_0 /var/www/glpi/plugins/powerbireports
-```
+- Vincule usuários, grupos ou perfis aos relatórios que antes não tinham vínculo.
+- Gere um novo segredo do aplicativo no Azure e salve-o na configuração.
 
 ## Desinstalação
 
-**IMPORTANTE:** O GLPI 11 não permite a remoção de tabelas via queries diretas em plugins. As tabelas devem ser removidas manualmente após a desinstalação do plugin.
-
-1. Desinstale o plugin pelo GLPI.
-2. Execute os comandos SQL abaixo para remover as tabelas:
-
-```sql
-DROP TABLE IF EXISTS `glpi_plugin_powerbireports_configs`;
-DROP TABLE IF EXISTS `glpi_plugin_powerbireports_reports`;
-DROP TABLE IF EXISTS `glpi_plugin_powerbireports_reports_users`;
-DROP TABLE IF EXISTS `glpi_plugin_powerbireports_reports_groups`;
-```
-
-Ou via terminal:
-
-```bash
-mysql -e 'DROP TABLE IF EXISTS glpi_plugin_powerbireports_configs, glpi_plugin_powerbireports_reports, glpi_plugin_powerbireports_reports_users, glpi_plugin_powerbireports_reports_groups;' glpidb
-```
-
-3. Remova os arquivos de ícones:
-
-```bash
-rm -rf /var/www/glpi/plugins/powerbireports/pics/icons/
-```
+A desinstalação **preserva** tabelas, credenciais, relatórios e permissões. Para apagar tudo, faça backup e remova manualmente as tabelas `glpi_plugin_powerbireports_*`.
 
 ## Estrutura de Arquivos
 
@@ -301,7 +123,7 @@ rm -rf /var/www/glpi/plugins/powerbireports/pics/icons/
 powerbireports/
 ├── ajax/
 │   ├── get_embed_token.php     # Gera embed token para relatório específico
-│   └── get_token.php           # Gera access token
+│   └── get_report_schema.php   # Tabelas e colunas do dataset (exige UPDATE)
 ├── front/
 │   ├── index.php               # Central de Relatórios (página principal)
 │   ├── config.form.php         # Configuração e gerenciamento de relatórios
@@ -316,15 +138,9 @@ powerbireports/
 │   ├── reportitem.class.php    # Model para tabela de relatórios
 │   └── menu.class.php          # Definição do menu
 ├── install/
-│   ├── install.php             # Script de instalação
-│   └── mysql/                  # Scripts SQL individuais
-│       ├── plugin_powerbireports_config.sql
-│       ├── plugin_powerbireports_reports.sql
-│       ├── plugin_powerbireports_permissions.sql
-│       └── migration_add_update_fields.sql
+│   └── install.php             # Cria e atualiza as tabelas
 ├── pics/
 │   └── icons/                  # Diretório para ícones dos relatórios
-├── upgrade_powerbireports.sh    # Script de atualização automatizada
 ├── hook.php                    # Hooks do plugin
 ├── setup.php                   # Setup do plugin
 └── README.md                   # Esta documentação
@@ -388,7 +204,7 @@ Armazena permissões por grupo para cada relatório.
 
 ### Erro 500 ao acessar o plugin
 - Verifique os logs do Apache: `tail -f /var/log/apache2/error.log`
-- Certifique-se de que as tabelas foram criadas no banco de dados
+- Verifique também `files/_log/php-errors.log` do GLPI
 - Verifique as permissões do diretório de ícones
 
 ### Ícone não aparece
@@ -411,6 +227,12 @@ Armazena permissões por grupo para cada relatório.
 Em caso de dúvidas ou problemas, entre em contato com o administrador do sistema.
 
 ## Changelog
+
+### v2.3.0
+- Versão para o GLPI 11 (deixa de suportar o GLPI 10)
+- Tabelas criadas pela própria instalação e preservadas na desinstalação
+- Correções de segurança no controle de acesso e no armazenamento de credenciais
+- Relatórios sem vínculo deixam de ser visíveis para todos
 
 ### v2.2.0
 - Adicionado controle de acesso por perfis

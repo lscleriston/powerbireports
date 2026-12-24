@@ -2,24 +2,6 @@
 // Arquivo: front/report.form.php
 // Edição de relatório Power BI
 
-if (!defined('GLPI_ROOT')) {
-    // Try GLPI root 3 levels up (common when GLPI is at /var/www/html/glpi)
-    $candidate3 = realpath(__DIR__ . '/../../..');
-    if ($candidate3 && file_exists($candidate3 . '/inc/includes.php')) {
-        define('GLPI_ROOT', $candidate3);
-    } else {
-        // Fallback: 4 levels up (older layouts)
-        $candidate4 = realpath(__DIR__ . '/../../../..');
-        if ($candidate4 && file_exists($candidate4 . '/inc/includes.php')) {
-            define('GLPI_ROOT', $candidate4);
-        }
-    }
-}
-if (!defined('GLPI_ROOT')) {
-    die('GLPI_ROOT not found');
-}
-include(GLPI_ROOT . '/inc/includes.php');
-
 // Verificar se o usuário está logado
 Session::checkLoginUser();
 
@@ -30,20 +12,17 @@ use GlpiPlugin\Powerbireports\ReportItem;
 
 $plugin = new Plugin();
 if (!$plugin->isActivated('powerbireports')) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 
 // Verificar se o ID do relatório foi passado
 $report_id = $_GET['id'] ?? $_POST['id'] ?? null;
 if (!$report_id) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 
-// Desativar verificação CSRF temporariamente
-$_SESSION['glpi_use_csrf_check'] = 0;
-
 // URL correta para o formulário
-$form_url = Plugin::getWebDir('powerbireports') . '/front/report.form.php';
+$form_url = plugin_powerbireports_webdir() . '/front/report.form.php';
 
 // Processar atualização
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_report'])) {
@@ -120,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_report'])) {
     } catch (\Throwable $e) {
         Session::addMessageAfterRedirect(__('Error: ', 'powerbireports') . $e->getMessage(), true, ERROR);
     }
-    Html::redirect(Plugin::getWebDir('powerbireports') . '/front/config.form.php');
+    Html::redirect(plugin_powerbireports_webdir() . '/front/config.form.php');
 }
 
 // Buscar o relatório
@@ -131,11 +110,11 @@ try {
         $report = $reportItem->fields;
     }
 } catch (\Throwable $e) {
-    Html::displayErrorAndDie(__('Error loading report', 'powerbireports'));
+    throw new \RuntimeException(__('Error loading report', 'powerbireports'));
 }
 
 if (!$report) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 
 // Garantir defaults para novos campos
@@ -145,16 +124,16 @@ $report['update_column'] = $report['update_column'] ?? '';
 
 Html::header(__('Edit Report', 'powerbireports'), $_SERVER['PHP_SELF'], "config", "plugins");
 
-$csrf_token = Session::getNewCSRFToken();
 
 // Exibir mensagens
+$csrf_token = Session::getNewCSRFToken();
 Html::displayMessageAfterRedirect();
 
 echo "<div class='center'>";
 
 // Link para voltar
 echo "<div style='margin-bottom: 20px;'>";
-echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/config.form.php' class='btn btn-secondary'>";
+echo "<a href='" . plugin_powerbireports_webdir() . "/front/config.form.php' class='btn btn-secondary'>";
 echo "<i class='fas fa-arrow-left'></i> " . __('Back to Reports List', 'powerbireports');
 echo "</a>";
 echo "</div>";
@@ -330,7 +309,7 @@ echo "<td>";
 
 // Mostrar ícone atual se existir
 if (!empty($report['icon_path']) && file_exists(GLPI_ROOT . '/' . $report['icon_path'])) {
-    $icon_url = $CFG_GLPI['root_doc'] . '/' . $report['icon_path'];
+    $icon_url = plugin_powerbireports_webdir() . '/front/icon.php?file=' . urlencode(basename($report['icon_path']));
     echo "<div style='margin-bottom: 10px;'>";
     echo "<img src='" . htmlspecialchars($icon_url) . "' alt='" . __('Current icon', 'powerbireports') . "' style='width: 64px; height: 64px; object-fit: contain; border: 1px solid #ddd; padding: 5px; border-radius: 4px;'>";
     echo "<br><label style='margin-top: 5px; display: inline-block;'><input type='checkbox' name='remove_icon' value='1'> " . __('Remove current icon', 'powerbireports') . "</label>";
@@ -348,12 +327,12 @@ echo Html::hidden('id', ['value' => $report_id]);
 echo Html::hidden('_glpi_csrf_token', ['value' => $csrf_token]);
 echo "<input type='submit' name='update_report' value='" . _sx('button', 'Save') . "' class='btn btn-primary'>";
 echo " ";
-echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/config.form.php' class='btn btn-secondary'>" . _sx('button', 'Cancel') . "</a>";
+echo "<a href='" . plugin_powerbireports_webdir() . "/front/config.form.php' class='btn btn-secondary'>" . _sx('button', 'Cancel') . "</a>";
 echo "</td>";
 echo "</tr>";
 
 // Script para exibir/esconder campos e carregar tabelas/colunas via API
-$schemaEndpoint = Plugin::getWebDir('powerbireports') . '/ajax/get_report_schema.php';
+$schemaEndpoint = plugin_powerbireports_webdir() . '/ajax/get_report_schema.php';
 $preselectTable = json_encode($report['update_table']);
 $preselectColumn = json_encode($report['update_column']);
 $script = <<<JS
@@ -453,7 +432,7 @@ echo "</table>";
 
 // Botão para testar o embed token deste relatório
 echo "<br>";
-echo "<form method='post' action='" . Plugin::getWebDir('powerbireports') . "/front/test_embed_token.php'>";
+echo "<form method='post' action='" . plugin_powerbireports_webdir() . "/front/test_embed_token.php'>";
 echo Html::hidden('group_id', ['value' => $report['group_id']]);
 echo Html::hidden('report_id', ['value' => $report['report_id']]);
 echo Html::hidden('_glpi_csrf_token', ['value' => $csrf_token]);

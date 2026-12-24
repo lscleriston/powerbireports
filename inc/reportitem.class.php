@@ -73,16 +73,22 @@ class ReportItem extends \CommonDBTM {
             return null;
         }
 
-        $allowed_types = ['image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'image/webp'];
+        $allowed_types = [
+            'image/png'     => 'png',
+            'image/jpeg'    => 'jpg',
+            'image/gif'     => 'gif',
+            'image/svg+xml' => 'svg',
+            'image/webp'    => 'webp',
+        ];
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mime = finfo_file($finfo, $file['tmp_name']);
         finfo_close($finfo);
 
-        if (!in_array($mime, $allowed_types)) {
+        if (!isset($allowed_types[$mime])) {
             return null;
         }
 
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
+        $ext = $allowed_types[$mime];
         $filename = uniqid('icon_') . '.' . $ext;
         $upload_dir = 'plugins/powerbireports/pics/icons/';
         $full_path = GLPI_ROOT . '/' . $upload_dir;
@@ -270,8 +276,15 @@ class ReportItem extends \CommonDBTM {
      */
     public static function canUserViewReport($user_id, $report_id) {
         global $DB;
+
+        $report_id = (int) $report_id;
+
+        // Administrador do GLPI (Super-Admin) vê todos os relatórios
+        if ((int) $user_id === (int) \Session::getLoginUserID() && \Session::haveRight('config', UPDATE)) {
+            return true;
+        }
         
-        // Se não há restrições (nenhum usuário, grupo ou perfil definido), todos podem ver
+        // Sem nenhum usuário, grupo ou perfil vinculado, ninguém vê
         $has_users = $DB->request([
             'COUNT' => 'cpt',
             'FROM' => 'glpi_plugin_powerbireports_reports_users',
@@ -291,7 +304,7 @@ class ReportItem extends \CommonDBTM {
         ])->current()['cpt'] > 0;
         
         if (!$has_users && !$has_groups && !$has_profiles) {
-            return true; // Sem restrições, todos podem ver
+            return false;
         }
         
         // Verifica se o usuário está diretamente autorizado

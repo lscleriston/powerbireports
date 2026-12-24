@@ -1,8 +1,6 @@
 <?php
 // Arquivo: front/test_token.php
 
-include('../../../inc/includes.php');
-
 // Verificar se o usuário está logado
 Session::checkLoginUser();
 
@@ -13,11 +11,8 @@ use GlpiPlugin\Powerbireports\Config;
 
 $plugin = new Plugin();
 if (!$plugin->isActivated('powerbireports')) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
-
-// SOLUÇÃO TEMPORÁRIA: Desativar verificação CSRF para esta página
-$_SESSION['glpi_use_csrf_check'] = 0;
 
 Html::header(__('Test Access Token', 'powerbireports'), $_SERVER['PHP_SELF'], "config", "plugins");
 
@@ -47,7 +42,7 @@ if ($access_token) {
 }
 
 echo "<div class='spaced'>";
-echo "<a href='" . Plugin::getWebDir('powerbireports') . "/front/config.form.php' class='submit'>" . __('Back to Configuration', 'powerbireports') . "</a>";
+echo "<a href='" . plugin_powerbireports_webdir() . "/front/config.form.php' class='submit'>" . __('Back to Configuration', 'powerbireports') . "</a>";
 echo "</div>";
 
 echo "</div>";
